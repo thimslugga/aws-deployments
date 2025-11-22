@@ -22,9 +22,7 @@ replicated_channel = os.getenv('REPLICATED_CHANNEL')
 ca_bucket = os.getenv('CA_BUCKET')
 ca_key = os.getenv('CA_KEY')
 stack_suffix = os.getenv('STACK_SUFFIX', '')
-
 os.environ['PATH'] = '/opt/kubectl:/opt/awscli:/tmp:' + os.environ['PATH']
-
 kots_config_path = '/tmp/kots_config.json'
 kots_license_path = '/tmp/kots_license.yaml'
 
@@ -54,7 +52,7 @@ def download_kots_license():
 
 def get_replicated_channel():
     global replicated_channel
- 
+
     if not replicated_channel:
         try:
             with open(kots_license_path, "r") as file_object:
@@ -63,7 +61,7 @@ def get_replicated_channel():
                     if 'channelName: ' in line:
                         replicated_channel = line.split(':')[1].strip().strip('"')
                         break
- 
+
         except Exception as e:
             raise Exception(f'Error: get_replicated_channel: Caught {type(e)}: {e}')
     print(f'Replicated channel: {replicated_channel}')
@@ -196,8 +194,9 @@ def kots_install(admin_password, kubeconfig):
 
 
 def install_kots():
-    # A hack to get around lambda size limiation
+    # A hack to get around lambda size limitations
     try:
+        # https://github.com/replicatedhq/kots/releases
         kots_version = '1.128.2'
         sha256sum = '384075c96d2974ee01b09c4bd96888d836099a901922a4c28e83067d7f678676'
 

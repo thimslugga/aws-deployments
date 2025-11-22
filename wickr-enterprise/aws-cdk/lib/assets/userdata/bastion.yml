@@ -1,0 +1,59 @@
+#cloud-config
+
+bootcmd:
+  - systemd-tmpfiles --create
+
+package_update: true
+package_upgrade: false
+
+packages:
+  - curl
+  - wget
+  - gcc
+  - make
+
+write_files:
+  - path: /etc/tmpfiles.d/tinyproxy.conf
+    content: |
+      d /var/run/tinyproxy
+      x /var/run/tinyproxy/*
+    permissions: '0644'
+
+  - path: /etc/systemd/system/tinyproxy.service
+    content: |
+      # /etc/systemd/system/tinyproxy.service
+      [Unit]
+      Description=small, efficient HTTP/SSL proxy daemon
+      Documentation=man:tinyproxy(8)
+      After=network.target
+
+      [Service]
+      Type=forking
+      ExecStart=/usr/bin/tinyproxy
+      ExecReload=/bin/kill -HUP $MAINPID
+      PIDFile=/var/run/tinyproxy/tinyproxy.pid
+
+      [Install]
+      WantedBy=multi-user.target
+    permissions: '0644'
+
+runcmd:
+  - curl -sSfL https://kots.io/install | bash
+  - |
+    TINYPROXY_VERSION="1.11.2"
+    SHA512="d7cdc3aa273881ca1bd3027ff83d1fa3d3f40424a3f665ea906a3de059df2795455b65aeebde0f75ae5cacf9bba57219bc0c468808a9a75278e93f8d7913bac5"
+    cd /tmp
+    curl -sSfL https://github.com/tinyproxy/tinyproxy/releases/download/${TINYPROXY_VERSION}/tinyproxy-${TINYPROXY_VERSION}.tar.gz -o tinyproxy-${TINYPROXY_VERSION}.tar.gz
+    echo "${SHA512}  tinyproxy-${TINYPROXY_VERSION}.tar.gz" | sha512sum --check || exit 1
+    tar xzf tinyproxy-${TINYPROXY_VERSION}.tar.gz
+    cd ./tinyproxy-${TINYPROXY_VERSION}
+    ./configure --prefix= && make && make install
+
+    # Remove build dependencies
+    yum remove -y gcc make
+
+    # Create tinyproxy configuration
+    sed -i 's/#PidFile /PidFile /' /etc/tinyproxy/tinyproxy.conf
+    echo "Listen 127.0.0.1" >> /etc/tinyproxy/tinyproxy.conf
+  - systemctl daemon-reload
+  - systemctl enable --now tinyproxy

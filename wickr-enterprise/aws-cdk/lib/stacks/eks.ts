@@ -1,6 +1,7 @@
 import * as cdk from 'aws-cdk-lib'
 import * as ec2 from 'aws-cdk-lib/aws-ec2'
-import { Cluster, ClusterLoggingTypes, EndpointAccess, KubernetesPatch, Nodegroup, CfnAddon } from 'aws-cdk-lib/aws-eks'
+import { CfnAddon, Cluster, ClusterLoggingTypes, EndpointAccess, KubernetesPatch, Nodegroup } from 'aws-cdk-lib/aws-eks'
+import { ApplicationLoadBalancer, NetworkLoadBalancer } from 'aws-cdk-lib/aws-elasticloadbalancingv2'
 import {
   AccountRootPrincipal,
   Effect,
@@ -12,15 +13,14 @@ import {
   Role,
 } from 'aws-cdk-lib/aws-iam'
 import { IKey } from 'aws-cdk-lib/aws-kms'
+import { DatabaseCluster } from 'aws-cdk-lib/aws-rds'
 import { IBucket } from 'aws-cdk-lib/aws-s3'
 import { Construct } from 'constructs'
-import { EksNodeGroup } from '../constructs/nodegroup'
-import { ApplicationLoadBalancer, NetworkLoadBalancer } from 'aws-cdk-lib/aws-elasticloadbalancingv2'
-import { DatabaseCluster } from 'aws-cdk-lib/aws-rds'
+import { readFileSync } from 'fs'
 import { CLUSTER_VERSION } from '../constants/versions'
 import { ClusterAutoScaler } from '../constructs/cluster-autoscaler'
+import { EksNodeGroup } from '../constructs/nodegroup'
 import { IWickrEnvironmentConfig } from '../types/wickr-environment-config'
-import { readFileSync } from 'fs'
 
 export interface EksStackProps extends cdk.StackProps {
   vpc: ec2.IVpc
@@ -47,10 +47,31 @@ export class EksStack extends cdk.Stack {
       assumedBy: new AccountRootPrincipal(),
     })
 
-    // We need to check if we're in GovCloud using a CfnCondition because this uses the
-    // AWS::Partition value which isn't known at synthesis time
+    // We need to check if we're in GovCloud or ISO regions using a CfnCondition because this uses the
+    // AWS::Partition value which isn't known at synthesis time.
+
+    // GovCloud
     const isGovCloud = new cdk.CfnCondition(this, 'GovCloudCondition', {
       expression: cdk.Fn.conditionEquals(cdk.Stack.of(this).partition, 'aws-us-gov'),
+    })
+
+    // ISO
+    const isIso = new cdk.CfnCondition(this, 'IsoCondition', {
+      expression: cdk.Fn.conditionEquals(cdk.Stack.of(this).partition, 'aws-iso'),
+    })
+
+    // ISO-B
+    const isIsoB = new cdk.CfnCondition(this, 'IsoBCondition', {
+      expression: cdk.Fn.conditionEquals(cdk.Stack.of(this).partition, 'aws-iso-b'),
+    })
+
+    // ISO-F
+    const isIsoF = new cdk.CfnCondition(this, 'IsoFCondition', {
+      expression: cdk.Fn.conditionEquals(cdk.Stack.of(this).partition, 'aws-iso-f'),
+    })
+
+    const isGovCloudOrIso = new cdk.CfnCondition(this, 'GovCloudOrIsoCondition', {
+      expression: cdk.Fn.conditionOr(isGovCloud, isIso, isIsoB, isIsoF),
     })
 
     this.clusterVersion = config.clusterVersion
@@ -67,11 +88,15 @@ export class EksStack extends cdk.Stack {
       secretsEncryptionKey: props.key,
       albController: {
         version: CLUSTER_VERSION[this.clusterVersion].albControllerVersion,
-        // Override controller image URL for GovCloud. Otherwise the image will fail to pull.
+        // Override controller image URL for GovCloud and ISO regions. Otherwise the image will fail to pull.
         // See: https://docs.aws.amazon.com/eks/latest/userguide/add-ons-images.html
         repository: cdk.Fn.conditionIf(
-          isGovCloud.logicalId,
-          '013241004608.dkr.ecr.us-gov-west-1.amazonaws.com/amazon/aws-load-balancer-controller',
+          isGovCloudOrIso.logicalId,
+          cdk.Fn.conditionIf(
+            isGovCloud.logicalId,
+            '013241004608.dkr.ecr.us-gov-west-1.amazonaws.com/amazon/aws-load-balancer-controller',
+            '725322719131.dkr.ecr.us-iso-east-1.amazonaws.com/amazon/aws-load-balancer-controller'
+          ).toString(),
           '602401143452.dkr.ecr.us-west-2.amazonaws.com/amazon/aws-load-balancer-controller'
         ).toString(),
       },

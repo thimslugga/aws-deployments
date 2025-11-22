@@ -1,20 +1,18 @@
 #!/usr/bin/env node
 import { App } from 'aws-cdk-lib'
-import { VpcStack } from '../lib/stacks/vpc'
-import { EksStack } from '../lib/stacks/eks'
-import { KmsStack } from '../lib/stacks/kms'
-import { S3Stack } from '../lib/stacks/s3'
-import { RdsStack } from '../lib/stacks/rds'
 import { AcmStack } from '../lib/stacks/acm'
 import { AlbStack } from '../lib/stacks/alb'
-import { NlbStack } from '../lib/stacks/nlb'
+import { EksStack } from '../lib/stacks/eks'
+import { KmsStack } from '../lib/stacks/kms'
 import { KotsStack } from '../lib/stacks/kots'
+import { NlbStack } from '../lib/stacks/nlb'
+import { RdsStack } from '../lib/stacks/rds'
+import { S3Stack } from '../lib/stacks/s3'
+import { VpcStack } from '../lib/stacks/vpc'
 import { getEnvironmentConfig } from '../lib/util'
 
 const app = new App()
-
 const environmentConfig = getEnvironmentConfig(app)
-
 const suffix = environmentConfig.stackSuffix
 
 const kmsStack = new KmsStack(app, `WickrKms${suffix}`, environmentConfig)
